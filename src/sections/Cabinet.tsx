@@ -1,0 +1,990 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { CalendarDays, ImagePlus, Pencil, Plus, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BackButton, TrophyImage } from "../components/atlas-ui";
+import { LEVELS, SUBJECTS } from "../data/subjects";
+import type { AtlasStore } from "../hooks/useAtlas";
+import type { Diploma, DiplomaLevel, NoteItem } from "../types";
+import { EASE, daysUntil, fileToDataUrl, formatDate, placeColor, placeLabel, placeStatusText, uid, validateImage } from "../utils/atlas";
+import { allowAction, clickGuard, sanitizeMultiline, sanitizeText } from "../utils/security";
+
+const container = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.09, delayChildren: 0.08 } },
+};
+type EaseTuple = [number, number, number, number];
+const EASE_T = [...EASE] as unknown as EaseTuple;
+const itemV = {
+  hidden: { opacity: 0, y: 34, scale: 0.94, rotateX: 8, filter: "blur(12px)" },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    rotateX: 0,
+    filter: "blur(0px)",
+    transition: { duration: 0.42, ease: EASE_T },
+  },
+};
+
+function DiplomaMini({ d, onOpen, dim, scale }: { d: Diploma; onOpen: () => void; dim?: boolean; scale?: number }) {
+  return (
+    <motion.button
+      variants={itemV}
+      onClick={onOpen}
+      aria-label={`Открыть грамоту ${d.title}`}
+      className="diploma-ribbon-card group relative w-[168px] shrink-0 overflow-hidden rounded-[16px] bg-gradient-to-b from-white to-[#FFFEF9] p-3 text-left sm:w-[188px]"
+      style={{
+        boxShadow:
+          "0 26px 50px -16px rgba(35,33,29,0.3), 0 10px 24px -10px rgba(140,109,31,0.3), inset 0 1px 0 rgba(255,255,255,1), inset 0 -8px 16px -12px rgba(201,162,39,0.25)",
+        filter: dim ? "brightness(0.9) saturate(0.9)" : undefined,
+        transform: scale ? `scale(${scale})` : undefined,
+      }}
+      whileHover={{ y: -8, scale: (scale ?? 1) * 1.04, rotateY: 4 }}
+      transition={{ duration: 0.34, ease: [...EASE] }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
+        {d.isDraft && (
+          <span className="shrink-0 rounded-full bg-[#F3EEDF] px-2 py-0.5 text-[10px] font-bold text-[#8C6D1F]">черновик</span>
+        )}
+      </div>
+      <div className="my-1.5 flex h-[76px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
+        {d.image ? (
+          <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#FFFDF4] to-[#F6ECD0]">
+            <span className="font-calligraphy text-[26px] leading-none" style={{ color: placeColor(d.place) }}>
+              {placeLabel(d.place)}
+            </span>
+            <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D1F]">{d.subject || "грамота"}</span>
+          </div>
+        )}
+      </div>
+      <div className="text-center">
+        <div className="text-[30px] font-extrabold leading-none" style={{ color: placeColor(d.place) }}>
+          {placeLabel(d.place)}
+        </div>
+        <div className="mt-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#8A8478]">{placeStatusText(d.place)}</div>
+      </div>
+      <div className="mt-2 pt-1.5 text-[11px] leading-tight text-[#5C574D]" style={{ boxShadow: "0 -1px 0 rgba(201,162,39,0.18)" }}>
+        <div className="truncate font-semibold">{d.subject || "—"} · {d.year}</div>
+        <div className="truncate capitalize opacity-80">{d.level}</div>
+      </div>
+    </motion.button>
+  );
+}
+
+function SubjectPicker({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const list = useMemo(() => SUBJECTS.filter((s) => s.toLowerCase().includes(q.toLowerCase())), [q]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [open ]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="input-atlas flex items-center justify-between text-left">
+        <span className={value ? "text-[#23211D]" : "text-[#A39D90]"}>{value || "Выбери предмет…"}</span>
+        <span className="text-[#8C6D1F]">▾</span>
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.98, filter: "blur(6px)" }}
+            animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, y: -8, scale: 0.98, filter: "blur(6px)" }}
+            transition={{ duration: 0.26, ease: [...EASE] }}
+            style={{ transformOrigin: "top center" }}
+            className="absolute left-0 right-0 top-[52px] z-30 rounded-[16px] bg-white p-2 shadow-[0_24px_60px_-16px_rgba(35,33,29,0.3)]"
+          >
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Поиск предмета…"
+              className="input-atlas mb-2"
+              aria-label="Поиск предмета"
+            />
+            <div className="scroll-thin max-h-[220px] overflow-y-auto" role="listbox" aria-label="Предметы">
+              {list.map((s) => (
+                <button
+                  key={s}
+                  role="option"
+                  aria-selected={value === s}
+                  onClick={() => {
+                    onChange(s);
+                    setOpen(false);
+                    setQ("");
+                  }}
+                  className={`flex w-full items-center justify-between rounded-[10px] px-3 py-2 text-left text-[13.5px] font-medium transition hover:bg-[#FBF4DC] ${value === s ? "bg-[#F8F1D9] text-[#6E5516]" : "text-[#3E3B35]"}`}
+                >
+                  {s}
+                  {value === s && <span className="text-[#B8860B]">✓</span>}
+                </button>
+              ))}
+              {list.length === 0 && <p className="px-3 py-4 text-center text-[13px] text-[#8A8478]">Ничего не найдено</p>}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {error && <p className="field-error">{error}</p>}
+    </div>
+  );
+}
+
+interface FormState {
+  title: string;
+  place: string;
+  isParticipant: boolean;
+  subject: string;
+  image: string | null;
+  olympiad: string;
+  level: DiplomaLevel;
+  year: string;
+  date: string;
+  comment: string;
+}
+
+const emptyForm: FormState = {
+  title: "",
+  place: "",
+  isParticipant: false,
+  subject: "",
+  image: null,
+  olympiad: "",
+  level: "школьный",
+  year: String(new Date().getFullYear()),
+  date: new Date().toISOString().slice(0, 10),
+  comment: "",
+};
+
+function DiplomaForm({
+  initial,
+  editingId,
+  onSave,
+  onDraft,
+  onCancel,
+}: {
+  initial: Partial<FormState>;
+  editingId?: string;
+  onSave: (d: Diploma) => void;
+  onDraft: (d: Diploma) => void;
+  onCancel: (dirty: boolean) => void;
+}) {
+  const [f, setF] = useState<FormState>({ ...emptyForm, ...initial });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [opened, setOpened] = useState(!!editingId);
+  const [imgErr, setImgErr] = useState("");
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const cardRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const reduce = useReducedMotion();
+
+  const set = (k: keyof FormState, v: string | boolean | null) => {
+    setF((p) => ({ ...p, [k]: v }));
+    setErrors((p) => {
+      const n = { ...p };
+      delete n[k];
+      return n;
+    });
+  };
+
+  const onTilt = (e: React.MouseEvent) => {
+    if (reduce || !cardRef.current || opened) return;
+    const r = cardRef.current.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - 0.5;
+    const py = (e.clientY - r.top) / r.height - 0.5;
+    setTilt({ rx: -py * 7, ry: px * 9 });
+  };
+
+  const validate = (): boolean => {
+    const e: Record<string, string> = {};
+    if (!f.title.trim()) e.title = "Придумай название — например, «Олимпиада по математике».";
+    if (!f.isParticipant) {
+      const n = Number(f.place);
+      if (!f.place.trim()) e.place = "Укажи место от 1 до 1000 или выбери «Участник».";
+      else if (!Number.isInteger(n) || n < 1 || n > 1000) e.place = "Место — целое число от 1 до 1000.";
+    }
+    if (!f.subject) e.subject = "Выбери предмет из списка.";
+    if (!f.olympiad.trim()) e.olympiad = "Напиши олимпиаду или конкурс.";
+    const y = Number(f.year);
+    if (!f.year.trim() || !Number.isInteger(y) || y < 2015 || y > 2030) e.year = "Год от 2015 до 2030.";
+    if (!f.date) e.date = "Выбери дату получения.";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const build = (draft = false): Diploma => ({
+    id: editingId ?? uid("dip"),
+    title: sanitizeText(f.title, 120) || "Без названия",
+    place: f.isParticipant ? "participant" : Number(f.place),
+    subject: sanitizeText(f.subject, 60),
+    image: f.image,
+    olympiad: sanitizeText(f.olympiad, 140),
+    level: f.level,
+    year: Number(f.year),
+    date: f.date,
+    comment: sanitizeMultiline(f.comment, 1200),
+    isDraft: draft,
+    createdAt: Date.now(),
+  });
+
+  const dirty =
+    f.title.trim() !== "" || f.place !== "" || f.subject !== "" || f.olympiad !== "" || f.comment !== "" || f.image !== null;
+
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return;
+    const err = validateImage(file);
+    if (err) {
+      setImgErr(err);
+      return;
+    }
+    setImgErr("");
+    try {
+      const url = await fileToDataUrl(file);
+      set("image", url);
+    } catch {
+      setImgErr("Не получилось прочитать файл. Попробуй другой.");
+    }
+  };
+
+  if (!opened) {
+    return (
+      <div className="flex flex-col items-center">
+        <motion.div
+          ref={cardRef}
+          onMouseMove={onTilt}
+          onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
+          animate={{ rotateX: tilt.rx, rotateY: tilt.ry }}
+          transition={{ duration: 0.32, ease: [...EASE] }}
+          style={{ transformPerspective: 900 }}
+          onClick={() => setOpened(true)}
+          role="button"
+          tabIndex={0}
+          aria-label="Открыть форму создания грамоты"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setOpened(true);
+            }
+          }}
+          className="shine-sweep group flex min-h-[300px] w-full max-w-[560px] cursor-pointer flex-col items-center justify-center rounded-[26px] bg-white px-8 py-12"
+        >
+          <span className="mb-1 text-[12px] font-bold uppercase tracking-[0.18em] text-[#8C6D1F]">Создать грамоту</span>
+          <span className="mt-4 flex h-[92px] w-[92px] items-center justify-center rounded-full bg-gradient-to-br from-[#FFF7DC] to-[#F3E3AC] shadow-[0_18px_40px_-12px_rgba(184,134,11,0.5)] transition-transform duration-300 group-hover:scale-110">
+            <Plus size={40} className="text-[#8C6D1F]" strokeWidth={1.6} />
+          </span>
+          <span className="mt-5 max-w-[340px] text-center text-[13.5px] leading-relaxed text-[#8A8478]">
+            Нажми, чтобы открыть поля. Карточка слегка наклоняется за курсором.
+          </span>
+        </motion.div>
+      </div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: reduce ? 0 : 24, filter: "blur(8px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      transition={{ duration: 0.34, ease: [...EASE] }}
+      className="mx-auto w-full max-w-[620px] rounded-[26px] bg-white p-6 shadow-[0_30px_80px_-24px_rgba(140,109,31,0.3),0_12px_30px_-12px_rgba(35,33,29,0.14)] sm:p-9"
+    >
+      <div className="mb-6 flex items-center justify-between">
+        <h3 className="text-[20px] font-extrabold text-[#23211D]">{editingId ? "Редактировать грамоту" : "Создать грамоту"}</h3>
+        <span className="rounded-full bg-[#F6ECD0] px-3 py-1 text-[11.5px] font-bold uppercase tracking-wider text-[#8C6D1F]">шаг за шагом</span>
+      </div>
+      <div className="space-y-5">
+        <div>
+          <label className="label-atlas" htmlFor="dip-title">1 · Название грамоты</label>
+          <input id="dip-title" className="input-atlas" placeholder="Например, Олимпиада по физике" value={f.title} onChange={(e) => set("title", e.target.value)} />
+          {errors.title && <p className="field-error">{errors.title}</p>}
+        </div>
+        <div>
+          <label className="label-atlas" htmlFor="dip-place">2 · Место</label>
+          <div className="flex gap-2">
+            <input
+              id="dip-place"
+              inputMode="numeric"
+              className="input-atlas"
+              placeholder="1–1000"
+              value={f.place}
+              disabled={f.isParticipant}
+              onChange={(e) => set("place", e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
+            />
+            <button
+              type="button"
+              onClick={() => set("isParticipant", !f.isParticipant)}
+              aria-pressed={f.isParticipant}
+              className={`chip shrink-0 !px-5 !py-3 ${f.isParticipant ? "active" : ""}`}
+            >
+              Участник
+            </button>
+          </div>
+          {errors.place && <p className="field-error">{errors.place}</p>}
+        </div>
+        <div>
+          <label className="label-atlas">3 · Предмет</label>
+          <SubjectPicker value={f.subject} onChange={(v) => set("subject", v)} error={errors.subject} />
+        </div>
+        <div>
+          <label className="label-atlas">4 · Изображение грамоты</label>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} aria-label="Загрузить изображение" />
+          {!f.image ? (
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="flex w-full items-center justify-center gap-3 rounded-[16px] bg-[#F8F6F0] px-4 py-7 text-[14px] font-semibold text-[#6E5516] transition hover:bg-[#F3EEDF]"
+            >
+              <ImagePlus size={20} /> Выбрать JPG, PNG или WebP до 10 МБ
+            </button>
+          ) : (
+            <div className="overflow-hidden rounded-[16px] bg-[#F8F6F0] p-3">
+              <img src={f.image} alt="Превью грамоты" className="mx-auto max-h-[220px] rounded-[12px] object-contain" />
+              <div className="mt-3 flex justify-center gap-2">
+                <button type="button" className="btn-soft !py-2 text-[13px]" onClick={() => fileRef.current?.click()}>Заменить</button>
+                <button type="button" className="btn-ghost !py-2 text-[13px]" onClick={() => set("image", null)}>Удалить</button>
+              </div>
+            </div>
+          )}
+          {imgErr && <p className="field-error">{imgErr}</p>}
+        </div>
+        <div>
+          <label className="label-atlas" htmlFor="dip-olymp">5 · Олимпиада или конкурс</label>
+          <input id="dip-olymp" className="input-atlas" placeholder="Например, ВсОШ, «Кванториум», «Большая перемена»" value={f.olympiad} onChange={(e) => set("olympiad", e.target.value)} />
+          {errors.olympiad && <p className="field-error">{errors.olympiad}</p>}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label-atlas" htmlFor="dip-level">6 · Уровень</label>
+            <select id="dip-level" className="input-atlas capitalize" value={f.level} onChange={(e) => set("level", e.target.value)}>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>{l}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label-atlas" htmlFor="dip-year">7 · Год</label>
+            <input id="dip-year" inputMode="numeric" className="input-atlas" value={f.year} onChange={(e) => set("year", e.target.value.replace(/[^\d]/g, "").slice(0, 4))} />
+            {errors.year && <p className="field-error">{errors.year}</p>}
+          </div>
+        </div>
+        <div>
+          <label className="label-atlas" htmlFor="dip-date">8 · Дата получения</label>
+          <input id="dip-date" type="date" className="input-atlas" value={f.date} onChange={(e) => set("date", e.target.value)} />
+          {errors.date && <p className="field-error">{errors.date}</p>}
+        </div>
+        <div>
+          <label className="label-atlas" htmlFor="dip-comment">9 · Комментарий <span className="font-medium normal-case text-[#A39D90]">(необязательно)</span></label>
+          <textarea id="dip-comment" className="input-atlas" placeholder="Что запомнилось? Что повторить к следующему этапу?" value={f.comment} onChange={(e) => set("comment", e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+          <button
+            type="button"
+            className="btn-gold-solid flex-1"
+            onClick={() => {
+              if (validate()) onSave(build(false));
+            }}
+          >
+            Сохранить грамоту
+          </button>
+          <button type="button" className="btn-soft flex-1" onClick={() => onDraft(build(true))}>
+            Сохранить черновик
+          </button>
+          <button type="button" className="btn-ghost" onClick={() => onCancel(dirty)}>
+            Отмена
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+export default function Cabinet({
+  store,
+  onToast,
+}: {
+  store: AtlasStore;
+  onToast: (t: string) => void;
+}) {
+  const { diplomas, setDiplomas, notes, setNotes } = store;
+  const [mode, setMode] = useState<"idle" | "create" | "success">("idle");
+  const [editing, setEditing] = useState<Diploma | null>(null);
+  const [viewer, setViewer] = useState<Diploma | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Diploma | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [trophyGone, setTrophyGone] = useState(false);
+  const [trophyTilt, setTrophyTilt] = useState({ rx: 0, ry: 0 });
+  const trophyHitRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+
+  const tiltRaf = useRef(0);
+  const onTrophyMove = (e: React.MouseEvent) => {
+    if (reduce || !trophyHitRef.current) return;
+    const { clientX, clientY } = e;
+    cancelAnimationFrame(tiltRaf.current);
+    tiltRaf.current = requestAnimationFrame(() => {
+      const el = trophyHitRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const px = (clientX - r.left) / r.width - 0.5;
+      const py = (clientY - r.top) / r.height - 0.5;
+      setTrophyTilt({ rx: -py * 11, ry: px * 14 });
+    });
+  };
+
+  const stats = useMemo(() => {
+    const activeGoals = notes.filter((n) => n.type === "goal" && !n.done && !n.archived).length;
+    const upcomingMocks = notes.filter((n) => {
+      if (n.type !== "mock" || n.archived) return false;
+      if (!n.dueDate) return true;
+      const d = daysUntil(n.dueDate);
+      return d == null || d >= 0;
+    }).length;
+    const overdue = notes.filter((n) => {
+      if (!n.dueDate || n.done || n.archived) return false;
+      const d = daysUntil(n.dueDate);
+      return d != null && d < 0;
+    }).length;
+    return { activeGoals, upcomingMocks, overdue };
+  }, [notes]);
+
+  const saveDiploma = (d: Diploma) => {
+    if (!allowAction("diploma-save", 12, 60_000)) {
+      onToast("Слишком часто. Подожди минуту — это защита от флуда");
+      return;
+    }
+    setDiplomas((p) => {
+      const i = p.findIndex((x) => x.id === d.id);
+      if (i >= 0) {
+        const n = [...p];
+        n[i] = d;
+        return n;
+      }
+      return [d, ...p].slice(0, 200);
+    });
+    setEditing(null);
+    setMode("success");
+    onToast(editing ? "Грамота обновлена" : "Грамота сохранена");
+    setTimeout(() => setMode("idle"), 1600);
+  };
+
+  const saveDraft = (d: Diploma) => {
+    saveDiploma(d);
+    onToast("Черновик сохранён");
+  };
+
+  const fromDiplomaToNote = (d: Diploma) => {
+    const n: NoteItem = {
+      id: uid("note"),
+      type: "olympiad",
+      title: `Подготовиться к следующему этапу: ${d.olympiad || d.title}`,
+      text: `Опора: «${d.title}» (${placeLabel(d.place)}, ${d.subject}, ${d.year}). Что улучшить: разобрать ошибки и потренировать слабые темы.`,
+      subject: d.subject,
+      tags: ["олимпиада", d.subject].filter(Boolean),
+      checklist: [
+        { id: uid("c"), text: "Разобрать задания прошлого этапа", done: false, subs: [] },
+        { id: uid("c"), text: "Составить план тренировок на 2 недели", done: false, subs: [] },
+      ],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      dueDate: null,
+      done: false,
+      archived: false,
+      linkedDiplomaId: d.id,
+      repeat: "none",
+    };
+    setNotes((p) => [n, ...p]);
+    setViewer(null);
+    onToast("Заметка создана — смотри раздел «Заметки»");
+    document.getElementById("notes")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+  };
+
+  return (
+    <div className="pb-10 pt-[92px]">
+      <motion.div variants={container} initial="hidden" whileInView="show" viewport={{ once: true, margin: "-60px" }} className="flex flex-col items-center text-center">
+        <motion.p variants={itemV} className="max-w-[520px] text-[13px] leading-relaxed text-[#8A8478]">
+          Век живи — век учись.
+          <span className="mt-0.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-[#A39D90]">— Луций Анней Сенека</span>
+        </motion.p>
+        <motion.h1 variants={itemV} className="font-calligraphy gold-text calligraphy-display mt-5 text-[clamp(56px,9vw,100px)]">
+          Личный кабинет
+        </motion.h1>
+        <motion.p variants={itemV} className="mt-2 max-w-[480px] text-[15px] leading-relaxed text-[#5C574D]">
+          Собирай грамоты, следи за целями и готовься к поступлению.
+        </motion.p>
+
+        {diplomas.length > 0 && (
+          <motion.div variants={itemV} className="mt-5 flex flex-wrap items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 shadow-[0_12px_30px_-12px_rgba(35,33,29,0.2)]">
+            <Sparkles size={15} className="text-[#B8860B]" />
+            <span className="text-[13.5px] font-bold text-[#3E3B35]">
+              {stats.activeGoals} активные цели · {stats.upcomingMocks} предстоящих пробника · {stats.overdue} просроченная задача
+            </span>
+          </motion.div>
+        )}
+      </motion.div>
+
+      <div className="mt-10">
+        {diplomas.length === 0 && mode === "idle" && (
+          <motion.div
+            initial={{ opacity: 0, y: reduce ? 0 : 22, filter: "blur(8px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            transition={{ duration: 0.34, ease: [...EASE] }}
+            className="flex flex-col items-center py-8 text-center"
+          >
+            <div className="flex h-[120px] w-[120px] items-center justify-center rounded-full bg-white shadow-[0_20px_50px_-18px_rgba(140,109,31,0.35)]">
+              <Trophy size={44} className="text-[#C9A227]" strokeWidth={1.4} />
+            </div>
+            <p className="mt-6 text-[16px] font-semibold text-[#3E3B35]">Ещё ни одной грамоты не загружено</p>
+            <p className="mt-1 max-w-[380px] text-[13.5px] text-[#8A8478]">Твоя коллекция начнётся с первой победы — загрузи фото грамоты за пару минут.</p>
+            <button className="btn-calligraphy mt-7" onClick={() => { setEditing(null); setMode("create"); }}>
+              Загрузить первую грамоту
+            </button>
+          </motion.div>
+        )}
+
+        {diplomas.length > 0 && mode === "idle" && (
+          <div className="relative">
+            <p className="text-center text-[13px] font-bold uppercase tracking-[0.2em] text-[#8C6D1F]">
+              {diplomas.length} {diplomas.length === 1 ? "грамота" : diplomas.length < 5 ? "грамоты" : "грамот"}
+            </p>
+
+            {/* СЦЕНА: кубок и грамоты меняются местами. Камера чуть наезжает и фокусируется на грамотах. */}
+            <motion.div
+              animate={reduce ? undefined : { scale: trophyGone ? 1.045 : 1 }}
+              transition={{ duration: 0.62, ease: [...EASE] }}
+              style={{ transformOrigin: "50% 42%" }}
+              className={`trophy-stage relative mx-auto mt-2 max-w-[1080px] ${trophyGone ? "" : "min-h-[640px] sm:min-h-[780px]"}`}
+            >
+              <div className="trophy-glow pointer-events-none absolute inset-x-0 top-2 mx-auto h-[420px] w-[min(720px,94%)]" aria-hidden />
+              {/* фокусная виньетка при наезде камеры */}
+              <motion.div
+                aria-hidden
+                className="pointer-events-none absolute inset-0"
+                initial={false}
+                animate={{ opacity: trophyGone ? 1 : 0 }}
+                transition={{ duration: 0.6, ease: [...EASE] }}
+                style={{ background: "radial-gradient(60% 52% at 50% 46%, transparent 55%, rgba(140,109,31,0.10) 100%)" }}
+              />
+
+              {/* Кнопка «Назад» сцены — плавно появляется только в режиме коллекции */}
+              <div className="pointer-events-none absolute left-2 top-1 z-30 sm:left-4">
+                <AnimatePresence>
+                  {trophyGone && (
+                    <motion.button
+                      initial={{ opacity: 0, x: reduce ? 0 : -26, filter: "blur(8px)" }}
+                      animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                      exit={{ opacity: 0, x: reduce ? 0 : -18, filter: "blur(6px)" }}
+                      transition={{ duration: 0.4, delay: 0.18, ease: [...EASE] }}
+                      onClick={() => setTrophyGone(false)}
+                      aria-label="Вернуться к кубку"
+                      className="back-inline pointer-events-auto"
+                    >
+                      <span aria-hidden>←</span> Назад
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* СЛОЙ ГРАМОТ: за кубком — ровно ОДНА; в коллекции — витрина по центру */}
+              <motion.div
+                initial={false}
+                animate={
+                  trophyGone
+                    ? { opacity: 1, scale: 1, y: 0, filter: "blur(0px)", zIndex: 10 }
+                    : { opacity: 1, scale: 0.94, y: 26, filter: "blur(0px)", zIndex: 0 }
+                }
+                transition={{ duration: 0.62, ease: [...EASE] }}
+                className="relative"
+              >
+                {!trophyGone ? (
+                  <div className="relative z-0 flex justify-center px-4 pb-10 pt-20">
+                    <motion.div
+                      initial={{ opacity: 0, y: 30, scale: 0.92, filter: "blur(12px)" }}
+                      whileInView={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                      viewport={{ once: true, margin: "-40px" }}
+                      transition={{ duration: 0.5, ease: [...EASE] }}
+                      className="diploma-behind rounded-[16px]"
+                    >
+                      <DiplomaMini d={diplomas[0]} onOpen={() => setViewer(diplomas[0])} />
+                    </motion.div>
+                  </div>
+                ) : (
+                  <motion.div
+                    variants={container}
+                    initial="hidden"
+                    animate="show"
+                    className="scroll-thin relative z-0 flex items-stretch justify-start gap-5 overflow-x-auto px-4 pb-10 pt-14 md:justify-center md:overflow-visible md:px-12"
+                  >
+                    {diplomas.slice(0, 8).map((d, i) => {
+                      const center = (diplomas.slice(0, 8).length - 1) / 2;
+                      const dist = Math.abs(i - center);
+                      const s = 1 - Math.min(0.16, dist * 0.055);
+                      return (
+                        <div key={d.id} className="diploma-behind rounded-[16px]" style={{ transform: `scale(${s})`, filter: dist > 1.2 ? "brightness(0.9) saturate(0.92)" : undefined }}>
+                          <DiplomaMini d={d} dim={dist > 1.2} scale={1} onOpen={() => setViewer(d)} />
+                        </div>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </motion.div>
+
+              {/* СЛОЙ КУБКА: спереди — большой и ниже; при обмене уходит назад-вверх и тает */}
+              <AnimatePresence mode="popLayout">
+                {!trophyGone ? (
+                  <motion.div
+                    key="trophy-front"
+                    initial={{ opacity: 0, y: reduce ? 0 : 70, scale: reduce ? 1 : 0.9, filter: "blur(16px)", rotateX: 10 }}
+                    animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", rotateX: 0 }}
+                    exit={{ opacity: 0, y: reduce ? 0 : -170, scale: reduce ? 1 : 0.68, filter: "blur(22px)", rotateX: -16 }}
+                    transition={{ duration: 0.62, ease: [...EASE] }}
+                    style={{ transformPerspective: 1000 }}
+                    className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-start pt-20"
+                  >
+                    <div className="pointer-events-auto flex flex-col items-center">
+                      <div
+                        ref={trophyHitRef}
+                        onMouseMove={onTrophyMove}
+                        onMouseLeave={() => setTrophyTilt({ rx: 0, ry: 0 })}
+                        className={reduce ? "relative" : "animate-float relative"}
+                        style={{ cursor: "default" }}
+                        aria-hidden={false}
+                      >
+                        <motion.div
+                          animate={reduce ? undefined : { rotateX: trophyTilt.rx, rotateY: trophyTilt.ry, y: -6, scale: 1.015 }}
+                          initial={false}
+                          transition={{ duration: 0.34, ease: [...EASE] }}
+                          style={{ transformPerspective: 950, transformStyle: "preserve-3d" }}
+                        >
+                          <TrophyImage
+                            className="h-[340px] w-auto object-contain sm:h-[440px] lg:h-[470px]"
+                            alt="Золотой кубок достижений без фона"
+                          />
+                          {!reduce && (
+                            <div
+                              className="pointer-events-none absolute inset-0"
+                              aria-hidden
+                              style={{
+                                background: `radial-gradient(circle at ${50 + trophyTilt.ry * 2.4}% ${42 + trophyTilt.rx * 2.4}%, rgba(255,250,225,0.34), transparent 52%)`,
+                                mixBlendMode: "soft-light",
+                              }}
+                            />
+                          )}
+                        </motion.div>
+                      </div>
+                      {/* объёмная деревянная подставка с гравировкой — без каллиграфии */}
+                      <div className="wood-stand-wrap w-[340px] sm:w-[440px]">
+                        <div className="wood-stand-top mx-3" aria-hidden />
+                        <button
+                          onClick={() => {
+                            if (!clickGuard("trophy-to-grid")) return;
+                            setTrophyGone(true);
+                            setTimeout(() => {
+                              document.getElementById("diploma-grid")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+                            }, 480);
+                          }}
+                          aria-label="Перейти к олимпиадам"
+                          className="wood-stand-front group mt-[-10px] w-full px-6 py-5 text-center sm:py-6"
+                        >
+                          <span className="wood-engraved block text-[14px] sm:text-[16px]">
+                            Перейти к олимпиадам
+                          </span>
+                          <span className="wood-plate-line mx-auto mt-2.5 block w-[72%]" aria-hidden />
+                          <span className="wood-engraved-sub mt-1.5 block text-[9.5px] sm:text-[10.5px]">
+                            коллекция достижений
+                          </span>
+                        </button>
+                        <div className="trophy-floor-shadow mx-auto mt-3 h-[26px] w-[78%]" aria-hidden />
+                      </div>
+                      <button onClick={() => { setEditing(null); setMode("create"); }} className="pointer-events-auto mt-4 inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-[13px] font-bold text-[#6E5516] shadow-[0_10px_26px_-10px_rgba(35,33,29,0.3)] backdrop-blur transition hover:-translate-y-0.5">
+                        <Plus size={15} /> Добавить грамоту
+                      </button>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="trophy-back"
+                    initial={{ opacity: 0, y: 60, scale: 0.6, filter: "blur(18px)" }}
+                    animate={{ opacity: 0.32, y: -6, scale: 0.58, filter: "blur(2px)" }}
+                    exit={{ opacity: 0, y: 40, scale: 0.8, filter: "blur(14px)" }}
+                    transition={{ duration: 0.62, ease: [...EASE] }}
+                    style={{ transformPerspective: 1000 }}
+                    className="pointer-events-none absolute inset-x-0 top-0 z-0 flex justify-center pt-2"
+                    aria-hidden
+                  >
+                    <TrophyImage className="h-[120px] w-auto object-contain opacity-90 sm:h-[150px]" alt="" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+
+            <AnimatePresence>
+              {trophyGone && (
+                <motion.div
+                  id="diploma-grid"
+                  initial={{ opacity: 0, y: 44, scale: 0.94, filter: "blur(16px)" }}
+                  animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, y: 20, scale: 0.97, filter: "blur(10px)" }}
+                  transition={{ duration: 0.55, delay: 0.12, ease: [...EASE] }}
+                  className="mx-auto mt-6 grid max-w-[980px] scroll-mt-28 grid-cols-2 gap-3 px-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+                >
+              {diplomas.map((d) => (
+                <button
+                  key={d.id}
+                  onClick={() => setViewer(d)}
+                  className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
+                  style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
+                >
+                  <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
+                  <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
+                    {d.image ? (
+                      <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
+                  </div>
+                  <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
+                </button>
+              ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
+
+      {/* экран создания */}
+      <AnimatePresence>
+        {mode === "create" && (
+          <motion.div
+            initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
+            animate={{ opacity: 1, backdropFilter: "blur(14px)" }}
+            exit={{ opacity: 0, backdropFilter: "blur(0px)" }}
+            transition={{ duration: 0.34, ease: [...EASE] }}
+            className="fixed inset-0 z-[65] overflow-y-auto"
+            style={{ background: "rgba(252,251,247,0.96)" }}
+          >
+            <BackButton onClick={() => setConfirmCancel(true)} />
+            <motion.div
+              initial={{ scale: reduce ? 1 : 0.9, y: reduce ? 0 : 60, rotateX: reduce ? 0 : 8, filter: "blur(16px)" }}
+              animate={{ scale: 1, y: 0, rotateX: 0, filter: "blur(0px)" }}
+              exit={{ scale: reduce ? 1 : 0.93, y: reduce ? 0 : 40, rotateX: reduce ? 0 : 6, filter: "blur(12px)" }}
+              transition={{ duration: 0.44, ease: [...EASE] }}
+              style={{ transformOrigin: "center top", transformPerspective: 1100 }}
+              className="mx-auto max-w-[700px] px-4 pb-20 pt-[120px]"
+            >
+              <motion.p
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.12, duration: 0.34, ease: [...EASE] }}
+                className="text-center text-[12px] font-bold uppercase tracking-[0.2em] text-[#8C6D1F]"
+              >
+                Новая победа
+              </motion.p>
+              <motion.h2
+                initial={{ opacity: 0, y: 22, scale: 0.96, filter: "blur(10px)" }}
+                animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                transition={{ delay: 0.18, duration: 0.42, ease: [...EASE] }}
+                className="font-calligraphy gold-text calligraphy-display mt-2 text-center text-[clamp(48px,7vw,72px)]"
+              >
+                Создать грамоту
+              </motion.h2>
+              <div className="mt-6">
+                <DiplomaForm
+                  initial={
+                    editing
+                      ? {
+                          title: editing.title,
+                          place: editing.place === "participant" ? "" : String(editing.place),
+                          isParticipant: editing.place === "participant",
+                          subject: editing.subject,
+                          image: editing.image,
+                          olympiad: editing.olympiad,
+                          level: editing.level,
+                          year: String(editing.year),
+                          date: editing.date,
+                          comment: editing.comment,
+                        }
+                      : {}
+                  }
+                  editingId={editing?.id}
+                  onSave={saveDiploma}
+                  onDraft={saveDraft}
+                  onCancel={(dirty) => {
+                    if (dirty) setConfirmCancel(true);
+                    else {
+                      setMode("idle");
+                      setEditing(null);
+                    }
+                  }}
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* успех */}
+      <AnimatePresence>
+        {mode === "success" && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-white/90 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20, filter: "blur(8px)" }}
+              animate={{ scale: 1, y: 0, filter: "blur(0px)" }}
+              transition={{ duration: 0.34, ease: [...EASE] }}
+              className="flex flex-col items-center rounded-[28px] bg-white px-12 py-10 shadow-[0_30px_80px_-20px_rgba(140,109,31,0.4)]"
+            >
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#E2B93B] to-[#8C6D1F] text-[28px] text-white">✓</span>
+              <p className="font-calligraphy gold-text mt-4 text-[44px]">Готово</p>
+              <p className="text-[14px] text-[#5C574D]">Грамота уже в твоей коллекции</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* просмотр грамоты */}
+      <AnimatePresence>
+        {viewer && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.28, ease: [...EASE] }}
+            className="fixed inset-0 z-[65] overflow-y-auto bg-[#FCFBF7]"
+          >
+            <BackButton onClick={() => setViewer(null)} />
+            <motion.div
+              initial={{ opacity: 0, y: reduce ? 0 : 30, scale: reduce ? 1 : 0.97, filter: "blur(10px)" }}
+              animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, y: reduce ? 0 : 20, scale: reduce ? 1 : 0.98, filter: "blur(8px)" }}
+              transition={{ duration: 0.34, ease: [...EASE] }}
+              className="mx-auto grid max-w-[920px] gap-6 px-4 pb-16 pt-[140px] md:grid-cols-[1.1fr_1fr]"
+            >
+              <div className="overflow-hidden rounded-[22px] bg-white shadow-[0_24px_60px_-20px_rgba(35,33,29,0.25)]">
+                {viewer.image ? (
+                  <img src={viewer.image} alt={viewer.title} className="max-h-[520px] w-full object-contain bg-[#F8F6F0]" />
+                ) : (
+                  <div className="flex min-h-[380px] flex-col items-center justify-center bg-gradient-to-br from-[#FFFDF4] to-[#F3E6BE] p-10 text-center">
+                    <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-[#8C6D1F]">{viewer.subject}</span>
+                    <span className="font-calligraphy mt-2 text-[110px] leading-none" style={{ color: placeColor(viewer.place) }}>{placeLabel(viewer.place)}</span>
+                    <span className="mt-1 text-[13px] font-bold uppercase tracking-widest text-[#8A8478]">{placeStatusText(viewer.place)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="rounded-[22px] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(35,33,29,0.2)] sm:p-8">
+                <p className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-[#8C6D1F]">{viewer.level} · {viewer.year}</p>
+                <h3 className="mt-2 text-[24px] font-extrabold leading-tight text-[#23211D]">{viewer.title}</h3>
+                <div className="mt-4 space-y-2.5 text-[14px] text-[#3E3B35]">
+                  <p><span className="font-bold text-[#8A8478]">Предмет: </span>{viewer.subject || "—"}</p>
+                  <p><span className="font-bold text-[#8A8478]">Олимпиада: </span>{viewer.olympiad || "—"}</p>
+                  <p><span className="font-bold text-[#8A8478]">Место: </span><span className="font-extrabold" style={{ color: placeColor(viewer.place) }}>{placeLabel(viewer.place)} · {placeStatusText(viewer.place)}</span></p>
+                  <p className="flex items-center gap-2"><CalendarDays size={15} className="text-[#B8860B]" />{formatDate(viewer.date)}</p>
+                  {viewer.comment && <p className="rounded-[14px] bg-[#F8F6F0] p-3 text-[13.5px] leading-relaxed text-[#5C574D]">{viewer.comment}</p>}
+                </div>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <button
+                    className="btn-gold-solid inline-flex items-center gap-2"
+                    onClick={() => {
+                      setEditing(viewer);
+                      setViewer(null);
+                      setMode("create");
+                    }}
+                  >
+                    <Pencil size={15} /> Редактировать
+                  </button>
+                  <button className="btn-soft inline-flex items-center gap-2" onClick={() => fromDiplomaToNote(viewer)}>
+                    <Sparkles size={15} /> В заметку
+                  </button>
+                  <button className="btn-ghost inline-flex items-center gap-2 !text-[#9A5B1E]" onClick={() => setConfirmDelete(viewer)}>
+                    <Trash2 size={15} /> Удалить
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {confirmDelete && (
+        <motion.div className="fixed inset-0 z-[90] flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <div className="absolute inset-0 bg-[#23211D]/40 backdrop-blur-sm" onClick={() => setConfirmDelete(null)} />
+          <div className="relative w-full max-w-[420px] rounded-[22px] bg-white p-7 shadow-2xl">
+            <h3 className="text-[18px] font-extrabold">Удалить грамоту?</h3>
+            <p className="mt-2 text-[14px] text-[#5C574D]">«{confirmDelete.title}» исчезнет из коллекции. Это действие нельзя отменить.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button className="btn-ghost" onClick={() => setConfirmDelete(null)}>Отмена</button>
+              <button
+                className="btn-gold-solid"
+                onClick={() => {
+                  setDiplomas((p) => p.filter((d) => d.id !== confirmDelete.id));
+                  setViewer(null);
+                  setConfirmDelete(null);
+                  onToast("Грамота удалена");
+                }}
+              >
+                Удалить
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {confirmCancel && (
+        <motion.div className="fixed inset-0 z-[90] flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <div className="absolute inset-0 bg-[#23211D]/40 backdrop-blur-sm" onClick={() => setConfirmCancel(false)} />
+          <div className="relative w-full max-w-[420px] rounded-[22px] bg-white p-7 shadow-2xl">
+            <h3 className="text-[18px] font-extrabold">Выйти без сохранения?</h3>
+            <p className="mt-2 text-[14px] text-[#5C574D]">В форме есть несохранённые данные. Сохрани черновик, чтобы не потерять.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button className="btn-ghost" onClick={() => setConfirmCancel(false)}>Остаться</button>
+              <button
+                className="btn-gold-solid"
+                onClick={() => {
+                  setConfirmCancel(false);
+                  setMode("idle");
+                  setEditing(null);
+                }}
+              >
+                Выйти
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {mode === "idle" && diplomas.length > 0 && (
+        <div className="mt-8 flex justify-center">
+          <button
+            onClick={() => { setEditing(null); setMode("create"); }}
+            className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#6E5516] shadow-[0_12px_30px_-12px_rgba(35,33,29,0.25)] transition hover:-translate-y-0.5"
+          >
+            <X size={14} className="rotate-45" /> Новая грамота
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
