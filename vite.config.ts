@@ -16,4 +16,8 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+  server: {
+    host: true, // доступ для live-превью вне песочницы
+    allowedHosts: true,
+  },
 });

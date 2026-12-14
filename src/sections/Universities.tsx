@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, BedDouble, Building2, Coins, Heart, MapPin, Search, SlidersHorizontal, Sparkles, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { BackButton, UniversityImage } from "../components/atlas-ui";
+import { BackButton } from "../components/atlas-ui";
+import { UniversityModel } from "../components/UniversityModel";
 import { DIRECTIONS, SUBJECTS } from "../data/subjects";
 import { UNIVERSITIES } from "../data/universities";
 import type { AtlasStore } from "../hooks/useAtlas";
@@ -134,10 +135,7 @@ export default function Universities({ store, onToast }: { store: AtlasStore; on
 
           <div className="cv-auto relative mt-6 w-full max-w-[1020px]">
             <div className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-[120px] w-[70%] rounded-full bg-[#F3E6BE]/60 blur-3xl" aria-hidden />
-            <UniversityImage
-              alt="Светлое здание университета"
-              className="relative mx-auto h-auto w-full max-w-[1040px] object-cover drop-shadow-[0_44px_54px_rgba(140,109,31,0.3)] [mix-blend-mode:multiply]"
-            />
+            <UniversityModel className="relative mx-auto w-full max-w-[1040px]" />
             <div className="pointer-events-none absolute inset-x-6 bottom-3 mx-auto h-8 rounded-full bg-[#3a2f12]/10 blur-xl" aria-hidden />
           </div>
 
