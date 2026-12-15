@@ -430,6 +430,18 @@ export default function Cabinet({
   const trophyHitRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
 
+  // Режим коллекции: экран зафиксирован — колесо мыши не листает сайт,
+  // камера «застывает» на грамотах. Разблокировка — только кнопкой «Назад».
+  const sceneLocked = trophyGone && mode === "idle" && diplomas.length > 0;
+  useEffect(() => {
+    if (!sceneLocked) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [sceneLocked]);
+
   const tiltRaf = useRef(0);
   const onTrophyMove = (e: React.MouseEvent) => {
     if (reduce || !trophyHitRef.current) return;
@@ -571,7 +583,7 @@ export default function Cabinet({
               animate={reduce ? undefined : { scale: trophyGone ? 1.1 : 1 }}
               transition={{ duration: 0.68, ease: [...EASE] }}
               style={{ transformOrigin: "50% 42%" }}
-              className={`trophy-stage relative mx-auto mt-2 max-w-[1080px] ${trophyGone ? "" : "min-h-[640px] sm:min-h-[780px]"}`}
+              className="trophy-stage relative mx-auto mt-2 min-h-[640px] max-w-[1080px] sm:min-h-[780px]"
             >
               <div className="trophy-glow pointer-events-none absolute inset-x-0 top-2 mx-auto h-[420px] w-[min(720px,94%)]" aria-hidden />
               {/* фокусная виньетка при наезде камеры */}
@@ -647,22 +659,40 @@ export default function Cabinet({
                     </div>
                   </div>
                 ) : (
+                  /* Коллекция: единственная «витрина» грамот — по центру зафиксированной камеры */
                   <motion.div
-                    variants={container}
-                    initial="hidden"
-                    animate="show"
-                    className="scroll-thin relative z-0 flex items-stretch justify-start gap-5 overflow-x-auto px-4 pb-10 pt-14 md:justify-center md:overflow-visible md:px-12"
+                    initial={{ opacity: 0, y: reduce ? 0 : 34, filter: "blur(12px)" }}
+                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                    transition={{ duration: 0.5, delay: 0.1, ease: [...EASE] }}
+                    className="relative z-0 flex min-h-[640px] items-center justify-center px-4 pb-10 pt-14 sm:min-h-[780px]"
                   >
-                    {diplomas.slice(0, 8).map((d, i) => {
-                      const center = (diplomas.slice(0, 8).length - 1) / 2;
-                      const dist = Math.abs(i - center);
-                      const s = 1 - Math.min(0.16, dist * 0.055);
-                      return (
-                        <div key={d.id} className="diploma-behind rounded-[16px]" style={{ transform: `scale(${s})`, filter: dist > 1.2 ? "brightness(0.9) saturate(0.92)" : undefined }}>
-                          <DiplomaMini d={d} dim={dist > 1.2} scale={1} onOpen={() => setViewer(d)} />
-                        </div>
-                      );
-                    })}
+                    <div
+                      id="diploma-grid"
+                      className="scroll-thin m-auto grid max-h-[74vh] w-full max-w-[980px] grid-cols-2 gap-3 overflow-y-auto pb-1 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+                    >
+                      {diplomas.map((d) => (
+                        <button
+                          key={d.id}
+                          onClick={() => setViewer(d)}
+                          className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
+                          style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
+                        >
+                          <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
+                          <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
+                            {d.image ? (
+                              <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            ) : (
+                              <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
+                          </div>
+                          <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
+                        </button>
+                      ))}
+                    </div>
                   </motion.div>
                 )}
               </motion.div>
@@ -717,9 +747,6 @@ export default function Cabinet({
                           onClick={() => {
                             if (!clickGuard("trophy-to-grid")) return;
                             setTrophyGone(true);
-                            setTimeout(() => {
-                              document.getElementById("diploma-grid")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-                            }, 480);
                           }}
                           aria-label="Показать грамоты"
                           className="wood-stand-front group mt-[-10px] w-full px-6 py-5 text-center sm:py-6"
@@ -756,41 +783,6 @@ export default function Cabinet({
               </AnimatePresence>
             </motion.div>
 
-            <AnimatePresence>
-              {trophyGone && (
-                <motion.div
-                  id="diploma-grid"
-                  initial={{ opacity: 0, y: 44, scale: 0.94, filter: "blur(16px)" }}
-                  animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                  exit={{ opacity: 0, y: 20, scale: 0.97, filter: "blur(10px)" }}
-                  transition={{ duration: 0.55, delay: 0.12, ease: [...EASE] }}
-                  className="mx-auto mt-6 grid max-w-[980px] scroll-mt-28 grid-cols-2 gap-3 px-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
-                >
-              {diplomas.map((d) => (
-                <button
-                  key={d.id}
-                  onClick={() => setViewer(d)}
-                  className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
-                  style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
-                >
-                  <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
-                  <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
-                    {d.image ? (
-                      <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-                    ) : (
-                      <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
-                  </div>
-                  <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
-                </button>
-              ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
         )}
       </div>
