@@ -167,6 +167,7 @@ export default function App() {
         onVuz={() => scrollTo("vuz")}
         onNotes={() => scrollTo("notes")}
         onResume={() => scrollTo("resume")}
+        onToast={showToast}
       />
 
       <main>
