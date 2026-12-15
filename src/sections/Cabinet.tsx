@@ -462,6 +462,9 @@ export default function Cabinet({
     return { activeGoals, upcomingMocks, overdue };
   }, [notes]);
 
+  // грамоты в веере за кубком — настоящие, из коллекции (максимум 5)
+  const fanDiplomas = useMemo(() => diplomas.slice(0, 5), [diplomas]);
+
   const saveDiploma = (d: Diploma) => {
     if (!allowAction("diploma-save", 12, 60_000)) {
       onToast("Слишком часто. Подожди минуту — это защита от флуда");
@@ -562,10 +565,11 @@ export default function Cabinet({
               {diplomas.length} {diplomas.length === 1 ? "грамота" : diplomas.length < 5 ? "грамоты" : "грамот"}
             </p>
 
-            {/* СЦЕНА: кубок и грамоты меняются местами. Камера чуть наезжает и фокусируется на грамотах. */}
+            {/* СЦЕНА: кубок и грамоты меняются местами. Камера наезжает и фокусируется на грамотах —
+                отдалить её можно только кнопкой «Назад». */}
             <motion.div
-              animate={reduce ? undefined : { scale: trophyGone ? 1.045 : 1 }}
-              transition={{ duration: 0.62, ease: [...EASE] }}
+              animate={reduce ? undefined : { scale: trophyGone ? 1.1 : 1 }}
+              transition={{ duration: 0.68, ease: [...EASE] }}
               style={{ transformOrigin: "50% 42%" }}
               className={`trophy-stage relative mx-auto mt-2 max-w-[1080px] ${trophyGone ? "" : "min-h-[640px] sm:min-h-[780px]"}`}
             >
@@ -611,16 +615,36 @@ export default function Cabinet({
                 className="relative"
               >
                 {!trophyGone ? (
+                  /* Веер настоящих грамот из коллекции — выглядывает из-за кубка */
                   <div className="relative z-0 flex justify-center px-4 pb-10 pt-20">
-                    <motion.div
-                      initial={{ opacity: 0, y: 30, scale: 0.92, filter: "blur(12px)" }}
-                      whileInView={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                      viewport={{ once: true, margin: "-40px" }}
-                      transition={{ duration: 0.5, ease: [...EASE] }}
-                      className="diploma-behind rounded-[16px]"
-                    >
-                      <DiplomaMini d={diplomas[0]} onOpen={() => setViewer(diplomas[0])} />
-                    </motion.div>
+                    <div className="relative h-[250px] w-full max-w-[980px]">
+                      {fanDiplomas.map((d, i) => {
+                        const dist = i - (fanDiplomas.length - 1) / 2;
+                        const abs = Math.abs(dist);
+                        return (
+                          <div
+                            key={d.id}
+                            style={{
+                              left: "50%",
+                              top: 0,
+                              zIndex: 10 - Math.round(abs),
+                              transform: `translateX(-50%) translateX(calc(${dist} * min(132px, 12vw))) translateY(${abs * 9}px) rotate(${dist * 6.5}deg) scale(${1 - abs * 0.045})`,
+                              transformOrigin: "bottom center",
+                            }}
+                            className="diploma-behind absolute rounded-[16px]"
+                          >
+                            <motion.div
+                              initial={{ opacity: 0, y: 44, filter: "blur(10px)" }}
+                              whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                              viewport={{ once: true, margin: "-40px" }}
+                              transition={{ duration: 0.5, delay: abs * 0.07, ease: [...EASE] }}
+                            >
+                              <DiplomaMini d={d} onOpen={() => setViewer(d)} />
+                            </motion.div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 ) : (
                   <motion.div
@@ -697,11 +721,11 @@ export default function Cabinet({
                               document.getElementById("diploma-grid")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
                             }, 480);
                           }}
-                          aria-label="Перейти к олимпиадам"
+                          aria-label="Показать грамоты"
                           className="wood-stand-front group mt-[-10px] w-full px-6 py-5 text-center sm:py-6"
                         >
                           <span className="wood-engraved block text-[14px] sm:text-[16px]">
-                            Перейти к олимпиадам
+                            Показать грамоты
                           </span>
                           <span className="wood-plate-line mx-auto mt-2.5 block w-[72%]" aria-hidden />
                           <span className="wood-engraved-sub mt-1.5 block text-[9.5px] sm:text-[10.5px]">

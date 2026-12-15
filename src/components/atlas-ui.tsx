@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { FileText, GraduationCap, Home, Menu, NotebookPen, X } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { EASE } from "../utils/atlas";
+import { ProfileButton } from "./Auth";
 
 export const Logo = memo(function Logo({ onHome }: { onHome: () => void }) {
   return (
@@ -21,11 +22,13 @@ export const TopMenu = memo(function TopMenu({
   onVuz,
   onNotes,
   onResume,
+  onToast,
 }: {
   onCabinet: () => void;
   onVuz: () => void;
   onNotes: () => void;
   onResume: () => void;
+  onToast?: (t: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -113,6 +116,7 @@ export const TopMenu = memo(function TopMenu({
           )}
         </AnimatePresence>
       </div>
+      <ProfileButton onToast={onToast} />
     </div>
   );
 });
