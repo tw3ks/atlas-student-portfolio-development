@@ -733,15 +733,15 @@ export default function Cabinet({
                 ) : (
                   <motion.div
                     key="trophy-back"
-                    initial={{ opacity: 0, y: 60, scale: 0.6, filter: "blur(18px)" }}
-                    animate={{ opacity: 0.32, y: -6, scale: 0.58, filter: "blur(2px)" }}
-                    exit={{ opacity: 0, y: 40, scale: 0.8, filter: "blur(14px)" }}
+                    initial={{ opacity: 0, y: 50, scale: 0.7, filter: "blur(18px)" }}
+                    animate={{ opacity: 0.3, y: -4, scale: 0.78, filter: "blur(1.5px)" }}
+                    exit={{ opacity: 0, y: 40, scale: 0.88, filter: "blur(14px)" }}
                     transition={{ duration: 0.62, ease: [...EASE] }}
                     style={{ transformPerspective: 1000 }}
                     className="pointer-events-none absolute inset-x-0 top-0 z-0 flex justify-center pt-2"
                     aria-hidden
                   >
-                    <TrophyImage className="h-[120px] w-auto object-contain opacity-90 sm:h-[150px]" alt="" />
+                    <TrophyImage className="h-[200px] w-auto object-contain opacity-90 sm:h-[260px]" alt="" />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -761,12 +761,24 @@ export default function Cabinet({
                   className="fixed inset-0 z-[75] flex items-center justify-center overflow-hidden px-4"
                   style={{ background: "#FCFBF7" }}
                 >
+                  {/* Кубок «не ушёл далеко» — остался крупным, просто за витриной, на заднем плане */}
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-0 flex justify-center pt-2"
+                    style={{ opacity: 0.15, filter: "blur(1.5px)" }}
+                    aria-hidden
+                  >
+                    <TrophyImage
+                      className="h-[340px] w-auto object-contain sm:h-[440px] lg:h-[470px]"
+                      alt=""
+                    />
+                  </div>
+
                   <motion.div
                     initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(14px)" }}
                     animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1, filter: "blur(0px)" }}
                     exit={reduce ? { opacity: 0, transition: { duration: 0.24 } } : { opacity: 0, scale: 0.96, filter: "blur(8px)", transition: { duration: 0.28, ease: [...EASE] } }}
                     transition={{ duration: 0.55, delay: 0.1, ease: [...EASE] }}
-                    className="flex w-full max-w-[980px] justify-center"
+                    className="relative z-10 flex w-full max-w-[980px] justify-center"
                   >
                     <div
                       id="diploma-grid"
