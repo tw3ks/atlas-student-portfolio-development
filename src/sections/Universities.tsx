@@ -133,7 +133,6 @@ export default function Universities({ store, onToast }: { store: AtlasStore; on
           </h2>
 
           <div className="cv-auto relative mt-6 w-full max-w-[1020px]">
-            <div className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-[120px] w-[70%] rounded-full bg-[#F3E6BE]/60 blur-3xl" aria-hidden />
             <UniversityImage
               alt="Светлое здание университета"
               className="relative mx-auto h-auto w-full max-w-[1040px] object-cover drop-shadow-[0_44px_54px_rgba(140,109,31,0.3)] [mix-blend-mode:multiply]"

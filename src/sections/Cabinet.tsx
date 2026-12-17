@@ -435,10 +435,19 @@ export default function Cabinet({
   const sceneLocked = trophyGone && mode === "idle" && diplomas.length > 0;
   useEffect(() => {
     if (!sceneLocked) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const body = document.body;
+    const html = document.documentElement;
+    const prevBody = body.style.overflow;
+    const prevHtml = html.style.overflow;
+    // лочим и body, и html — колесо и тач не листают страницу,
+    // а класс гасит меню и логотип плавно, вместе с захватом экрана
+    body.style.overflow = "hidden";
+    html.style.overflow = "hidden";
+    body.classList.add("atlas-captured");
     return () => {
-      document.body.style.overflow = prev;
+      body.style.overflow = prevBody;
+      html.style.overflow = prevHtml;
+      body.classList.remove("atlas-captured");
     };
   }, [sceneLocked]);
 
@@ -658,43 +667,7 @@ export default function Cabinet({
                       })}
                     </div>
                   </div>
-                ) : (
-                  /* Коллекция: единственная «витрина» грамот — по центру зафиксированной камеры */
-                  <motion.div
-                    initial={{ opacity: 0, y: reduce ? 0 : 34, filter: "blur(12px)" }}
-                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                    transition={{ duration: 0.5, delay: 0.1, ease: [...EASE] }}
-                    className="relative z-0 flex min-h-[640px] items-center justify-center px-4 pb-10 pt-14 sm:min-h-[780px]"
-                  >
-                    <div
-                      id="diploma-grid"
-                      className="scroll-thin m-auto grid max-h-[74vh] w-full max-w-[980px] grid-cols-2 gap-3 overflow-y-auto pb-1 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
-                    >
-                      {diplomas.map((d) => (
-                        <button
-                          key={d.id}
-                          onClick={() => setViewer(d)}
-                          className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
-                          style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
-                        >
-                          <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
-                          <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
-                            {d.image ? (
-                              <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-                            ) : (
-                              <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
-                            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
-                          </div>
-                          <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
+                ) : null}
               </motion.div>
 
               {/* СЛОЙ КУБКА: спереди — большой и ниже; при обмене уходит назад-вверх и тает */}
@@ -769,20 +742,101 @@ export default function Cabinet({
                 ) : (
                   <motion.div
                     key="trophy-back"
-                    initial={{ opacity: 0, y: 60, scale: 0.6, filter: "blur(18px)" }}
-                    animate={{ opacity: 0.32, y: -6, scale: 0.58, filter: "blur(2px)" }}
-                    exit={{ opacity: 0, y: 40, scale: 0.8, filter: "blur(14px)" }}
+                    initial={{ opacity: 0, y: 50, scale: 0.7, filter: "blur(18px)" }}
+                    animate={{ opacity: 0.3, y: -4, scale: 0.78, filter: "blur(1.5px)" }}
+                    exit={{ opacity: 0, y: 40, scale: 0.88, filter: "blur(14px)" }}
                     transition={{ duration: 0.62, ease: [...EASE] }}
                     style={{ transformPerspective: 1000 }}
                     className="pointer-events-none absolute inset-x-0 top-0 z-0 flex justify-center pt-2"
                     aria-hidden
                   >
-                    <TrophyImage className="h-[120px] w-auto object-contain opacity-90 sm:h-[150px]" alt="" />
+                    <TrophyImage className="h-[200px] w-auto object-contain opacity-90 sm:h-[260px]" alt="" />
                   </motion.div>
                 )}
               </AnimatePresence>
             </motion.div>
 
+            {/* ЗАХВАТ ЭКРАНА: коллекция ровно по центру экрана, приближается к зрителю.
+                Меню, логотип и прочие части интерфейса скрыты за этим слоем.
+                Единственное управление — кнопка «Назад». */}
+            <AnimatePresence>
+              {sceneLocked && (
+                <motion.div
+                  key="collection-takeover"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.3, ease: [...EASE] } }}
+                  transition={{ duration: 0.45, ease: [...EASE] }}
+                  className="fixed inset-0 z-[75] overflow-hidden"
+                  style={{ background: "#FCFBF7" }}
+                >
+                  {/* содержимое захвата плавно приближается ровно из центра экрана */}
+                  <motion.div
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.93 }}
+                    animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+                    exit={reduce ? { opacity: 0, transition: { duration: 0.24 } } : { opacity: 0, scale: 0.96, transition: { duration: 0.32, ease: [...EASE] } }}
+                    transition={{ duration: 0.8, ease: [...EASE] }}
+                    style={{ transformOrigin: "50% 50%" }}
+                    className="absolute inset-0"
+                  >
+                    {/* Кубок «не ушёл далеко» — остался крупным, просто за витриной, на заднем плане */}
+                    <div
+                      className="pointer-events-none absolute inset-x-0 top-0 flex justify-center pt-2"
+                      style={{ opacity: 0.15, filter: "blur(1.5px)" }}
+                      aria-hidden
+                    >
+                      <TrophyImage
+                        className="h-[340px] w-auto object-contain sm:h-[440px] lg:h-[470px]"
+                        alt=""
+                      />
+                    </div>
+
+                    {/* грамоты — ровно в центре экрана */}
+                    <div className="absolute inset-0 flex items-center justify-center px-4">
+                      <div
+                        id="diploma-grid"
+                        className="scroll-thin grid max-h-[74vh] w-full max-w-[980px] grid-cols-2 gap-3 overflow-y-auto pb-1 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+                      >
+                        {diplomas.map((d) => (
+                          <button
+                            key={d.id}
+                            onClick={() => setViewer(d)}
+                            className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
+                            style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
+                          >
+                            <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
+                            <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
+                              {d.image ? (
+                                <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                              ) : (
+                                <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
+                            </div>
+                            <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <motion.button
+                      initial={{ opacity: 0, x: reduce ? 0 : -22, filter: "blur(8px)" }}
+                      animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                      exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                      transition={{ duration: 0.4, delay: 0.3, ease: [...EASE] }}
+                      onClick={() => setTrophyGone(false)}
+                      aria-label="Вернуться к кубку"
+                      className="back-inline absolute left-4 top-4"
+                    >
+                      <span aria-hidden>←</span> Назад
+                    </motion.button>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
       </div>
@@ -865,7 +919,7 @@ export default function Cabinet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-white/90 backdrop-blur-md"
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-white/90 backdrop-blur-md"
           >
             <motion.div
               initial={{ scale: 0.9, y: 20, filter: "blur(8px)" }}

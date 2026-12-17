@@ -522,7 +522,7 @@ ol.resume-list { list-style: decimal; }
   display: inline-flex; align-items: center; gap: 9px;
   cursor: pointer; text-decoration: none !important;
   padding: 6px 4px;
-  transition: transform 280ms var(--ease), filter 280ms var(--ease);
+  transition: transform 280ms var(--ease), filter 280ms var(--ease), opacity 320ms var(--ease);
 }
 .logo-fixed:hover { transform: translateY(-1px); filter: saturate(1.15); }
 .logo-fixed:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(201,162,39,0.5); border-radius: 12px; }
@@ -550,6 +550,13 @@ ol.resume-list { list-style: decimal; }
 .topmenu-fixed {
   position: fixed; top: 14px; right: 18px; z-index: 70;
   display: flex; align-items: center; gap: 8px;
+  transition: opacity 320ms var(--ease);
+}
+/* захват экрана в кабинете: меню и логотип плавно уходят из кадра */
+body.atlas-captured .topmenu-fixed,
+body.atlas-captured .logo-fixed {
+  opacity: 0;
+  pointer-events: none;
 }
 .topmenu-panel {
   background: rgba(255,255,255,0.94);
