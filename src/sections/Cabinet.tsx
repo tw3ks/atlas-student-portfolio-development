@@ -435,10 +435,19 @@ export default function Cabinet({
   const sceneLocked = trophyGone && mode === "idle" && diplomas.length > 0;
   useEffect(() => {
     if (!sceneLocked) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const body = document.body;
+    const html = document.documentElement;
+    const prevBody = body.style.overflow;
+    const prevHtml = html.style.overflow;
+    // лочим и body, и html — колесо и тач не листают страницу,
+    // а класс гасит меню и логотип плавно, вместе с захватом экрана
+    body.style.overflow = "hidden";
+    html.style.overflow = "hidden";
+    body.classList.add("atlas-captured");
     return () => {
-      document.body.style.overflow = prev;
+      body.style.overflow = prevBody;
+      html.style.overflow = prevHtml;
+      body.classList.remove("atlas-captured");
     };
   }, [sceneLocked]);
 
@@ -756,70 +765,75 @@ export default function Cabinet({
                   key="collection-takeover"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  exit={{ opacity: 0, transition: { duration: 0.28, ease: [...EASE] } }}
-                  transition={{ duration: 0.4, ease: [...EASE] }}
-                  className="fixed inset-0 z-[75] flex items-center justify-center overflow-hidden px-4"
+                  exit={{ opacity: 0, transition: { duration: 0.3, ease: [...EASE] } }}
+                  transition={{ duration: 0.45, ease: [...EASE] }}
+                  className="fixed inset-0 z-[75] overflow-hidden"
                   style={{ background: "#FCFBF7" }}
                 >
-                  {/* Кубок «не ушёл далеко» — остался крупным, просто за витриной, на заднем плане */}
-                  <div
-                    className="pointer-events-none absolute inset-x-0 top-0 flex justify-center pt-2"
-                    style={{ opacity: 0.15, filter: "blur(1.5px)" }}
-                    aria-hidden
-                  >
-                    <TrophyImage
-                      className="h-[340px] w-auto object-contain sm:h-[440px] lg:h-[470px]"
-                      alt=""
-                    />
-                  </div>
-
+                  {/* содержимое захвата плавно приближается ровно из центра экрана */}
                   <motion.div
-                    initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(14px)" }}
-                    animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1, filter: "blur(0px)" }}
-                    exit={reduce ? { opacity: 0, transition: { duration: 0.24 } } : { opacity: 0, scale: 0.96, filter: "blur(8px)", transition: { duration: 0.28, ease: [...EASE] } }}
-                    transition={{ duration: 0.55, delay: 0.1, ease: [...EASE] }}
-                    className="relative z-10 flex w-full max-w-[980px] justify-center"
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.93 }}
+                    animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+                    exit={reduce ? { opacity: 0, transition: { duration: 0.24 } } : { opacity: 0, scale: 0.96, transition: { duration: 0.32, ease: [...EASE] } }}
+                    transition={{ duration: 0.8, ease: [...EASE] }}
+                    style={{ transformOrigin: "50% 50%" }}
+                    className="absolute inset-0"
                   >
+                    {/* Кубок «не ушёл далеко» — остался крупным, просто за витриной, на заднем плане */}
                     <div
-                      id="diploma-grid"
-                      className="scroll-thin grid max-h-[74vh] w-full grid-cols-2 gap-3 overflow-y-auto pb-1 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+                      className="pointer-events-none absolute inset-x-0 top-0 flex justify-center pt-2"
+                      style={{ opacity: 0.15, filter: "blur(1.5px)" }}
+                      aria-hidden
                     >
-                      {diplomas.map((d) => (
-                        <button
-                          key={d.id}
-                          onClick={() => setViewer(d)}
-                          className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
-                          style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
-                        >
-                          <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
-                          <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
-                            {d.image ? (
-                              <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-                            ) : (
-                              <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
-                            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
-                          </div>
-                          <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
-                        </button>
-                      ))}
+                      <TrophyImage
+                        className="h-[340px] w-auto object-contain sm:h-[440px] lg:h-[470px]"
+                        alt=""
+                      />
                     </div>
-                  </motion.div>
 
-                  <motion.button
-                    initial={{ opacity: 0, x: reduce ? 0 : -22, filter: "blur(8px)" }}
-                    animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, transition: { duration: 0.2 } }}
-                    transition={{ duration: 0.4, delay: 0.18, ease: [...EASE] }}
-                    onClick={() => setTrophyGone(false)}
-                    aria-label="Вернуться к кубку"
-                    className="back-inline absolute left-4 top-4"
-                  >
-                    <span aria-hidden>←</span> Назад
-                  </motion.button>
+                    {/* грамоты — ровно в центре экрана */}
+                    <div className="absolute inset-0 flex items-center justify-center px-4">
+                      <div
+                        id="diploma-grid"
+                        className="scroll-thin grid max-h-[74vh] w-full max-w-[980px] grid-cols-2 gap-3 overflow-y-auto pb-1 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+                      >
+                        {diplomas.map((d) => (
+                          <button
+                            key={d.id}
+                            onClick={() => setViewer(d)}
+                            className="group rounded-[16px] bg-white p-3 text-left transition-all duration-300 hover:-translate-y-1"
+                            style={{ boxShadow: "0 16px 40px -16px rgba(35,33,29,0.2), 0 6px 18px -8px rgba(140,109,31,0.16)" }}
+                          >
+                            <p className="line-clamp-2 min-h-[32px] text-[12.5px] font-bold leading-tight text-[#23211D]">{d.title}</p>
+                            <div className="my-2 flex h-[92px] items-center justify-center overflow-hidden rounded-[12px] bg-[#FCFBF7]">
+                              {d.image ? (
+                                <img src={d.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                              ) : (
+                                <span className="font-calligraphy text-[34px]" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[22px] font-extrabold" style={{ color: placeColor(d.place) }}>{placeLabel(d.place)}</span>
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#8A8478]">{placeStatusText(d.place)}</span>
+                            </div>
+                            <p className="mt-1 truncate text-[11.5px] font-semibold text-[#5C574D]">{d.subject} · {d.year}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <motion.button
+                      initial={{ opacity: 0, x: reduce ? 0 : -22, filter: "blur(8px)" }}
+                      animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                      exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                      transition={{ duration: 0.4, delay: 0.3, ease: [...EASE] }}
+                      onClick={() => setTrophyGone(false)}
+                      aria-label="Вернуться к кубку"
+                      className="back-inline absolute left-4 top-4"
+                    >
+                      <span aria-hidden>←</span> Назад
+                    </motion.button>
+                  </motion.div>
                 </motion.div>
               )}
             </AnimatePresence>

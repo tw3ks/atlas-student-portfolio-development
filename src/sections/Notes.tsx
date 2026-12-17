@@ -330,67 +330,39 @@ export default function Notes({ store, onToast }: { store: AtlasStore; onToast: 
         </p>
       </div>
 
-      {/* виджеты */}
-      <div className="mt-7 grid gap-3 md:grid-cols-3">
-        <div className="rounded-[18px] bg-white p-4 shadow-[0_16px_40px_-18px_rgba(35,33,29,0.22)]">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8C6D1F]"><Target size={13} /> Цель недели</p>
-          {weekGoals.length === 0 ? (
-            <p className="mt-2 text-[13px] text-[#8A8478]">Пока пусто. Выбери 1–3 маленькие задачи.</p>
-          ) : (
-            <ul className="mt-2 space-y-1.5">
-              {weekGoals.map((g) => {
-                const pr = checklistProgress(g);
-                return (
-                  <li key={g.id} className="text-[13px] font-semibold text-[#3E3B35]">
-                    <span className="line-clamp-1">{g.title}</span>
-                    <span className="text-[11.5px] font-bold text-[#8C6D1F]">{pr.total ? `${pr.done}/${pr.total}` : "без пунктов"}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-        <div className="rounded-[18px] bg-white p-4 shadow-[0_16px_40px_-18px_rgba(35,33,29,0.22)]">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8C6D1F]"><Bell size={13} /> Ближайшие дедлайны</p>
-          {deadlines.length === 0 ? (
-            <p className="mt-2 text-[13px] text-[#8A8478]">Всё спокойно — сроков на неделе нет.</p>
-          ) : (
-            <ul className="mt-2 space-y-1.5">
-              {deadlines.map(({ n, d }) => (
-                <li key={n.id} className="flex items-center justify-between gap-2 text-[13px]">
-                  <span className="line-clamp-1 font-semibold text-[#3E3B35]">{n.title}</span>
-                  <span className="shrink-0 rounded-full bg-[#F6ECD0] px-2 py-0.5 text-[11px] font-bold text-[#8C6D1F]">
-                    {d === 0 ? "сегодня" : d === 1 ? "завтра" : `через ${d} дн.`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="rounded-[18px] bg-white p-4 shadow-[0_16px_40px_-18px_rgba(35,33,29,0.22)]">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8C6D1F]"><FlaskConical size={13} /> Динамика подготовки</p>
-          {mocks.length === 0 ? (
-            <p className="mt-2 text-[13px] text-[#8A8478]">Добавь первый пробник — появится мини-график.</p>
-          ) : (
-            <>
-              <div className="mt-3 flex h-[64px] items-end gap-1.5">
-                {mocks.slice(-7).map((m) => {
-                  const max = m.mockMax || 100;
-                  const h = Math.max(10, ((m.mockScore || 0) / max) * 56);
-                  return (
-                    <div key={m.id} title={`${m.title}: ${m.mockScore}`} className="mock-bar flex-1 rounded-t-[6px] bg-gradient-to-t from-[#8C6D1F] to-[#E2B93B]" style={{ height: h }} />
-                  );
-                })}
-              </div>
-              <p className="mt-2 text-[12px] font-bold text-[#6E5516]">
-                Последний: {mocks[mocks.length - 1].mockScore} · цель {mocks[mocks.length - 1].mockTarget ?? "—"}
-                {mocks[mocks.length - 1].mockTarget != null && mocks[mocks.length - 1].mockScore != null && (
-                  <span> · осталось {(mocks[mocks.length - 1].mockTarget as number) - (mocks[mocks.length - 1].mockScore as number)} баллов</span>
-                )}
-              </p>
-            </>
-          )}
-        </div>
+      {/* строка-выписка: одна тихая строка вместо ряда блоков-виджетов */}
+      <div className="mt-7 border-y border-[#E7DCBE] px-2 py-3.5">
+        {weekGoals.length === 0 && deadlines.length === 0 && mocks.length === 0 ? (
+          <p className="text-center text-[12.5px] italic text-[#A39D90]">
+            Цели, сроки и пробники появятся здесь, как только начнёшь вести заметки.
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2.5">
+            {weekGoals.length > 0 && (
+              <span className="flex items-baseline gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8C6D1F]">Цели недели</span>
+                <span className="text-[15px] font-extrabold text-[#23211D]">{weekGoals.length}</span>
+              </span>
+            )}
+            {deadlines.length > 0 && (
+              <span className="flex items-baseline gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8C6D1F]">Ближайший срок</span>
+                <span className="text-[15px] font-extrabold text-[#23211D]">
+                  {deadlines[0].d === 0 ? "сегодня" : deadlines[0].d === 1 ? "завтра" : `через ${deadlines[0].d} дн.`}
+                </span>
+              </span>
+            )}
+            {mocks.length > 0 && (
+              <span className="flex items-baseline gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8C6D1F]">Последний пробник</span>
+                <span className="text-[15px] font-extrabold text-[#23211D]">
+                  {mocks[mocks.length - 1].mockScore}
+                  {mocks[mocks.length - 1].mockMax ? ` из ${mocks[mocks.length - 1].mockMax}` : ""}
+                </span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* панель */}
